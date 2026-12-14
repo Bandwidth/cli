@@ -2,6 +2,7 @@ package output
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 )
@@ -403,5 +404,50 @@ func TestFlattenResponse_NumberList(t *testing.T) {
 	}
 	if len(arr) != 3 {
 		t.Errorf("expected 3 numbers, got %d", len(arr))
+	}
+}
+
+func TestPrintHelpers(t *testing.T) {
+	item := map[string]interface{}{"id": "abc", "name": "Example"}
+	response := map[string]interface{}{"data": item}
+	for _, tt := range []struct {
+		name   string
+		print  func(io.Writer, string, bool, interface{}) error
+		format string
+		plain  bool
+		want   interface{}
+	}{
+		{"auto JSON", PrintAuto, "json", false, response},
+		{"list JSON", PrintPlainList, "json", false, response},
+		{"auto plain", PrintAuto, "table", true, item},
+		{"list plain", PrintPlainList, "table", true, []interface{}{item}},
+		{"auto table", PrintAuto, "table", false, item},
+		{"list table", PrintPlainList, "table", false, []interface{}{item}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got, want bytes.Buffer
+			if err := tt.print(&got, tt.format, tt.plain, response); err != nil {
+				t.Fatal(err)
+			}
+			format := tt.format
+			if tt.plain {
+				format = "json"
+			}
+			if err := Print(&want, format, tt.want); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != want.String() {
+				t.Errorf("got %q, want %q", got.String(), want.String())
+			}
+		})
+	}
+}
+
+func TestPrintPlainWriteError(t *testing.T) {
+	r, w := io.Pipe()
+	r.Close()
+	defer w.Close()
+	if err := PrintPlain(w, "example"); err != io.ErrClosedPipe {
+		t.Fatalf("got %v, want %v", err, io.ErrClosedPipe)
 	}
 }
