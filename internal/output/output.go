@@ -179,27 +179,31 @@ func Stdout(format string, data interface{}) error {
 	return Print(os.Stdout, format, data)
 }
 
-// StdoutPlain prints data to os.Stdout after flattening it to a simplified
-// structure. Intended for script and agent use where deep nesting is noise.
+// StdoutPlain writes plain JSON to standard output.
 func StdoutPlain(data interface{}) error {
-	flat := FlattenResponse(data)
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(flat)
+	return PrintPlain(os.Stdout, data)
 }
 
-// StdoutAuto prints data to os.Stdout. If plain is true it flattens first;
-// otherwise it uses the specified format string. Table format also flattens
-// to unwrap API response wrappers before rendering. This is the preferred
-// helper for command RunE functions.
+// PrintPlain writes flattened JSON to w for scripts and agents.
+func PrintPlain(w io.Writer, data interface{}) error {
+	return Print(w, "json", FlattenResponse(data))
+}
+
+// StdoutAuto writes to standard output using PrintAuto.
 func StdoutAuto(format string, plain bool, data interface{}) error {
+	return PrintAuto(os.Stdout, format, plain, data)
+}
+
+// PrintAuto writes flattened JSON in plain mode. Otherwise it unwraps
+// API responses for tables and preserves the original structure for JSON.
+func PrintAuto(w io.Writer, format string, plain bool, data interface{}) error {
 	if plain {
-		return StdoutPlain(data)
+		return PrintPlain(w, data)
 	}
 	if format == "table" {
-		return Stdout(format, FlattenResponse(data))
+		data = FlattenResponse(data)
 	}
-	return Stdout(format, data)
+	return Print(w, format, data)
 }
 
 // FlattenAndNormalize flattens a raw API response and normalizes it to an array.
@@ -208,23 +212,21 @@ func FlattenAndNormalize(data interface{}) interface{} {
 	return NormalizeToArray(FlattenResponse(data))
 }
 
-// StdoutPlainList is like StdoutAuto for list commands — it always normalizes
-// the result to an array when plain is true, preventing single-item ambiguity.
-// Table format also flattens and normalizes to unwrap API wrappers.
+// StdoutPlainList writes to standard output using PrintPlainList.
 func StdoutPlainList(format string, plain bool, data interface{}) error {
+	return PrintPlainList(os.Stdout, format, plain, data)
+}
+
+// PrintPlainList is like PrintAuto for list commands. In plain and table
+// modes it wraps a single resource in an array to avoid ambiguity.
+func PrintPlainList(w io.Writer, format string, plain bool, data interface{}) error {
 	if plain {
-		flat := FlattenResponse(data)
-		normalized := NormalizeToArray(flat)
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		return enc.Encode(normalized)
+		format = "json"
 	}
-	if format == "table" {
-		flat := FlattenResponse(data)
-		normalized := NormalizeToArray(flat)
-		return Stdout(format, normalized)
+	if plain || format == "table" {
+		data = FlattenAndNormalize(data)
 	}
-	return Stdout(format, data)
+	return Print(w, format, data)
 }
 
 // Error prints a formatted error message to os.Stderr.
