@@ -23,7 +23,7 @@ var (
 func init() {
 	realmCmd.AddCommand(realmCreateCmd)
 	f := realmCreateCmd.Flags()
-	f.StringVar(&realmCreateName, "name", "", "Realm name — becomes the first label of the realm FQDN (required)")
+	f.StringVar(&realmCreateName, "name", "", "Realm name, lowercase letters and digits only, max 30 characters — starts the first label of the realm FQDN (required)")
 	f.StringVar(&realmCreateDescription, "description", "", "Realm description")
 	f.BoolVar(&realmCreateDefault, "default", false, "Make this the account's default realm (required — the API rejects creates without it)")
 	f.BoolVar(&realmCreateIfNotExists, "if-not-exists", false, "Return the existing realm if one with the same name and state exists")
@@ -46,7 +46,7 @@ var realmCreateCmd = &cobra.Command{
 }
 
 func runRealmCreate(cmd *cobra.Command, args []string) error {
-	if err := sipsvc.ValidateRealmName(realmCreateName); err != nil {
+	if err := sipsvc.ValidateNewRealmName(realmCreateName); err != nil {
 		return err
 	}
 	svc, err := service(cmd)

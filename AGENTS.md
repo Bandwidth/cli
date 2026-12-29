@@ -346,7 +346,12 @@ For full flag/argument reference, use `band <command> --help`. This section cove
 - **`sip realm create --if-not-exists` does not always silently reuse.** If a realm with that name exists but
   its `default` or `description` differs from what was requested, the command exits **4** instead of reusing
   it. Reconcile with `sip realm update <realm> --description <value>` (or promote it with `--default=true`)
-  rather than retrying create. Realm names are validated to lowercase alphanumeric only (`[a-z0-9]`) — uppercase and hyphens are rejected before any API call.
+  rather than retrying create.
+- **`sip realm create --name` accepts lowercase letters and digits only** (`[a-z0-9]`, max 30 characters).
+  Uppercase and hyphens fail with exit **1** before any API call, because the API rejects them (error 33013).
+  This also applies with `--if-not-exists`, so it cannot be used to reuse an existing realm whose name contains
+  a hyphen. The rule covers creation only: references to existing realms (`sip realm get/update/delete`,
+  `--realm`) are not restricted by it.
 - **`sip realm create --if-not-exists --wait` is safe to combine.** A reused realm that is still
   `CREATE_PENDING` is polled to `ACTIVE` before the command returns, so a re-run after a `--wait` timeout
   cannot hand back exit 0 with a realm that is not yet usable.

@@ -81,28 +81,35 @@ func TestRealmCreate_IfNotExistsWithWaitPollsPendingRealmToActive(t *testing.T) 
 	}
 }
 
-// TestRealmCreate_IfNotExistsRejectsUppercaseName verifies that uppercase realm
-// names are rejected before any API call. The API only accepts [a-z0-9] (error
-// 33013), so validation must catch this early — an uppercase name that reaches
-// the server would fail unpredictably and potentially burn a generated password.
-func TestRealmCreate_IfNotExistsRejectsUppercaseName(t *testing.T) {
-	var requests int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&requests, 1)
-		w.WriteHeader(500)
-	}))
-	defer srv.Close()
-	withStubService(t, srv)
+// TestRealmCreate_RejectsInvalidNewName verifies that names the API refuses on
+// create (error 33013) fail before any request, with and without --if-not-exists.
+func TestRealmCreate_RejectsInvalidNewName(t *testing.T) {
+	for _, name := range []string{"VAPI", "my-vapi"} {
+		for _, ifNotExists := range []string{"true", "false"} {
+			t.Run(name+"/if-not-exists="+ifNotExists, func(t *testing.T) {
+				var requests int32
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					atomic.AddInt32(&requests, 1)
+					w.WriteHeader(500)
+				}))
+				defer srv.Close()
+				withStubService(t, srv)
 
-	root := testutil.NewTestRoot(realmCreateCmd)
-	root.SetArgs([]string{"create", "--name", "VAPI", "--default=false", "--if-not-exists", "--plain"})
+				root := testutil.NewTestRoot(realmCreateCmd)
+				root.SetArgs([]string{"create", "--name", name, "--default=false", "--if-not-exists=" + ifNotExists, "--wait=false", "--plain"})
 
-	err := root.Execute()
-	if err == nil {
-		t.Fatal("Execute() = nil, want error for uppercase realm name")
-	}
-	if n := atomic.LoadInt32(&requests); n != 0 {
-		t.Errorf("issued %d HTTP requests — validation must reject uppercase names before any API call", n)
+				err := root.Execute()
+				if err == nil {
+					t.Fatalf("Execute() = nil, want error for realm name %q", name)
+				}
+				if !strings.Contains(err.Error(), "lowercase alphanumeric only") {
+					t.Errorf("error = %q, want it to state the naming rule", err)
+				}
+				if n := atomic.LoadInt32(&requests); n != 0 {
+					t.Errorf("issued %d HTTP requests, want 0", n)
+				}
+			})
+		}
 	}
 }
 

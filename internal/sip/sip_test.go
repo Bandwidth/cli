@@ -50,17 +50,33 @@ func TestGeneratePassword_Shape(t *testing.T) {
 }
 
 func TestValidateRealmName(t *testing.T) {
-	valid := []string{"a", "vapi", "a1", "abc123def456ghi789jkl012mno34"}
+	valid := []string{"a", "vapi", "vapi-test", "VAPI", "My-Vapi", "a1", "abc123def456ghi789jkl012mno34"}
 	for _, n := range valid {
 		if err := ValidateRealmName(n); err != nil {
 			t.Errorf("ValidateRealmName(%q) = %v, want nil", n, err)
 		}
 	}
-	invalid := []string{"", "vapi-test", "-vapi", "vapi-", "va pi", "vapi.test",
-		"VAPI", "VAPI_TEST", "abcdefghij0123456789abcdefghij0"} // 31 chars
+	invalid := []string{"", "-vapi", "vapi-", "va pi", "vapi.test", "VAPI_TEST",
+		"abcdefghij0123456789abcdefghij0"} // 31 chars
 	for _, n := range invalid {
 		if err := ValidateRealmName(n); err == nil {
 			t.Errorf("ValidateRealmName(%q) = nil, want error", n)
+		}
+	}
+}
+
+func TestValidateNewRealmName(t *testing.T) {
+	valid := []string{"a", "7", "vapi", "a1", "abcdefghij0123456789abcdefghij"} // 30 chars
+	for _, n := range valid {
+		if err := ValidateNewRealmName(n); err != nil {
+			t.Errorf("ValidateNewRealmName(%q) = %v, want nil", n, err)
+		}
+	}
+	invalid := []string{"", "vapi-test", "-vapi", "vapi-", "VAPI", "Vapi", "va pi", "vapi.test",
+		"vapi_test", "vapi\n", "abcdefghij0123456789abcdefghij0"} // 31 chars
+	for _, n := range invalid {
+		if err := ValidateNewRealmName(n); err == nil {
+			t.Errorf("ValidateNewRealmName(%q) = nil, want error", n)
 		}
 	}
 }

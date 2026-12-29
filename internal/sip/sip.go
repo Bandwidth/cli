@@ -18,10 +18,15 @@ const passwordAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01
 
 const passwordLength = 22
 
-// realmNameRe enforces the Bandwidth API constraint for realm names (error 33013):
-// lowercase alphanumeric only. This is stricter than a DNS label — hyphens and
-// uppercase letters are rejected by the API even though DNS labels permit them.
-var realmNameRe = regexp.MustCompile(`^[a-z0-9]+$`)
+const maxRealmNameLength = 30
+
+// realmNameRe enforces a DNS label. The two alternatives exist because a single
+// pattern permitting a trailing hyphen would emit an invalid hostname label.
+var realmNameRe = regexp.MustCompile(`^([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9-]{0,28}[A-Za-z0-9])$`)
+
+// newRealmNameRe enforces the API's constraint on creating a realm (error 33013),
+// which is stricter than a DNS label.
+var newRealmNameRe = regexp.MustCompile(`^[a-z0-9]+$`)
 
 // ComputeHashes returns the SIP digest hashes Bandwidth requires when creating
 // or rotating a credential. Bandwidth does not compute these server-side.
@@ -68,17 +73,38 @@ func GeneratePassword() (string, error) {
 	return b.String(), nil
 }
 
-// ValidateRealmName checks that name satisfies the Bandwidth API constraint.
-// The name becomes the first label of the realm's FQDN.
+// ValidateRealmName checks that name is a plausible reference to an existing
+// realm: a usable DNS label. It deliberately accepts hyphens and uppercase,
+// because existing realms can have hyphenated names and names match
+// case-insensitively. Use ValidateNewRealmName for a realm being created.
 func ValidateRealmName(name string) error {
+	if err := checkRealmNameLength(name); err != nil {
+		return err
+	}
+	if !realmNameRe.MatchString(name) {
+		return fmt.Errorf("realm name %q must be alphanumeric with internal hyphens only (a-z, A-Z, 0-9, -)", name)
+	}
+	return nil
+}
+
+// ValidateNewRealmName checks that the API will accept name for a new realm.
+// Don't use it on references to existing realms; see ValidateRealmName.
+func ValidateNewRealmName(name string) error {
+	if err := checkRealmNameLength(name); err != nil {
+		return err
+	}
+	if !newRealmNameRe.MatchString(name) {
+		return fmt.Errorf("realm name %q must be lowercase alphanumeric only (a-z, 0-9)", name)
+	}
+	return nil
+}
+
+func checkRealmNameLength(name string) error {
 	if name == "" {
 		return fmt.Errorf("realm name is required")
 	}
-	if len(name) > 30 {
-		return fmt.Errorf("realm name %q is %d characters; maximum is 30", name, len(name))
-	}
-	if !realmNameRe.MatchString(name) {
-		return fmt.Errorf("realm name %q must be lowercase alphanumeric only (a-z, 0-9)", name)
+	if len(name) > maxRealmNameLength {
+		return fmt.Errorf("realm name %q is %d characters; maximum is %d", name, len(name), maxRealmNameLength)
 	}
 	return nil
 }
