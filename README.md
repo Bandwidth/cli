@@ -544,7 +544,7 @@ All five share the same filters: `--to`/`--from` (comma-separated E.164), `--dir
 
 | Command | What it does |
 |---------|-------------|
-| `band sip realm create --name <name> --default=<bool>` | Create a SIP realm (`--description`, `--if-not-exists`; async — add `--wait` and optionally `--timeout <seconds>`) |
+| `band sip realm create --name <name> --default=<bool>` | Create a SIP realm. `<name>` must be lowercase letters and digits only, max 30 characters (`--description`, `--if-not-exists`; async — add `--wait` and optionally `--timeout <seconds>`) |
 | `band sip realm list` | List realms |
 | `band sip realm get <realm-id-or-name>` | Get one realm, including its FQDN |
 | `band sip realm update <realm-id-or-name>` | Update a realm: `--default=true` promotes it to the account default, `--description <text>` replaces its description. Pass either or both; omitted fields are preserved |

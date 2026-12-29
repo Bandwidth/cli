@@ -81,44 +81,35 @@ func TestRealmCreate_IfNotExistsWithWaitPollsPendingRealmToActive(t *testing.T) 
 	}
 }
 
-// TestRealmCreate_IfNotExistsMatchesNameCaseInsensitively covers spec line 29:
-// realm names compare case-insensitively. ValidateRealmName accepts uppercase,
-// but the name is a DNS label the API may normalize to lowercase — so an exact
-// comparison makes `--name VAPI --if-not-exists` create a second realm (or
-// fail) every single run instead of reusing the existing `vapi`.
-func TestRealmCreate_IfNotExistsMatchesNameCaseInsensitively(t *testing.T) {
-	var posts int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			atomic.AddInt32(&posts, 1)
-		}
-		if strings.HasSuffix(r.URL.Path, "/realms") && r.Method == http.MethodGet {
-			w.Write([]byte(realmListXML("vapi", "ACTIVE", false)))
-			return
-		}
-		w.WriteHeader(404)
-	}))
-	defer srv.Close()
-	withStubService(t, srv)
+// TestRealmCreate_RejectsInvalidNewName verifies that names the API refuses on
+// create (error 33013) fail before any request, with and without --if-not-exists.
+func TestRealmCreate_RejectsInvalidNewName(t *testing.T) {
+	for _, name := range []string{"VAPI", "my-vapi"} {
+		for _, ifNotExists := range []string{"true", "false"} {
+			t.Run(name+"/if-not-exists="+ifNotExists, func(t *testing.T) {
+				var requests int32
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					atomic.AddInt32(&requests, 1)
+					w.WriteHeader(500)
+				}))
+				defer srv.Close()
+				withStubService(t, srv)
 
-	root := testutil.NewTestRoot(realmCreateCmd)
-	root.SetArgs([]string{"create", "--name", "VAPI", "--default=false", "--if-not-exists", "--wait=false", "--plain"})
+				root := testutil.NewTestRoot(realmCreateCmd)
+				root.SetArgs([]string{"create", "--name", name, "--default=false", "--if-not-exists=" + ifNotExists, "--wait=false", "--plain"})
 
-	out := testutil.CaptureStdout(t, func() {
-		if err := root.Execute(); err != nil {
-			t.Fatalf("Execute() error = %v", err)
+				err := root.Execute()
+				if err == nil {
+					t.Fatalf("Execute() = nil, want error for realm name %q", name)
+				}
+				if !strings.Contains(err.Error(), "lowercase alphanumeric only") {
+					t.Errorf("error = %q, want it to state the naming rule", err)
+				}
+				if n := atomic.LoadInt32(&requests); n != 0 {
+					t.Errorf("issued %d HTTP requests, want 0", n)
+				}
+			})
 		}
-	})
-
-	if n := atomic.LoadInt32(&posts); n != 0 {
-		t.Errorf("issued %d POSTs — a mixed-case --name must match the existing lowercase realm, not create a new one", n)
-	}
-	var got map[string]interface{}
-	if err := json.Unmarshal(bytes.TrimSpace([]byte(out)), &got); err != nil {
-		t.Fatalf("not JSON: %q (%v)", out, err)
-	}
-	if got["name"] != "vapi" {
-		t.Errorf("name = %v, want the existing realm vapi", got["name"])
 	}
 }
 
