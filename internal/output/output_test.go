@@ -2,6 +2,7 @@ package output
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 )
@@ -403,5 +404,50 @@ func TestFlattenResponse_NumberList(t *testing.T) {
 	}
 	if len(arr) != 3 {
 		t.Errorf("expected 3 numbers, got %d", len(arr))
+	}
+}
+
+func TestPrintHelpers(t *testing.T) {
+	item := map[string]interface{}{"id": "abc", "name": "Example"}
+	response := map[string]interface{}{"data": item}
+	const (
+		envelope = "{\n  \"data\": {\n    \"id\": \"abc\",\n    \"name\": \"Example\"\n  }\n}\n"
+		object   = "{\n  \"id\": \"abc\",\n  \"name\": \"Example\"\n}\n"
+		list     = "[\n  {\n    \"id\": \"abc\",\n    \"name\": \"Example\"\n  }\n]\n"
+	)
+	for _, tt := range []struct {
+		name   string
+		print  func(io.Writer, string, bool, interface{}) error
+		format string
+		plain  bool
+		want   string
+	}{
+		{"auto JSON", PrintAuto, "json", false, envelope},
+		{"list JSON", PrintPlainList, "json", false, envelope},
+		{"auto plain overrides table", PrintAuto, "table", true, object},
+		{"list plain overrides table", PrintPlainList, "table", true, list},
+		{"auto table", PrintAuto, "table", false,
+			"  FIELD |  VALUE   \n--------+----------\n  id    | abc      \n  name  | Example  \n"},
+		{"list table", PrintPlainList, "table", false,
+			"  ID  |  NAME    \n------+----------\n  abc | Example  \n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got bytes.Buffer
+			if err := tt.print(&got, tt.format, tt.plain, response); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("got %q, want %q", got.String(), tt.want)
+			}
+		})
+	}
+}
+
+func TestPrintPlainWriteError(t *testing.T) {
+	r, w := io.Pipe()
+	r.Close()
+	defer w.Close()
+	if err := PrintPlain(w, "example"); err != io.ErrClosedPipe {
+		t.Fatalf("got %v, want %v", err, io.ErrClosedPipe)
 	}
 }
